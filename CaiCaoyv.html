@@ -1,0 +1,594 @@
+<html lang="zh-CN"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>蔡曹宇的生日祝福</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#FFE066',
+                        secondary: '#FF6B6B',
+                        accent: '#4ECDC4',
+                        dark: '#2A2D34',
+                        light: '#F7FFF7'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    animation: {
+                        'float': 'float 3s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-10px)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .text-shadow {
+                text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.2);
+            }
+            .text-gradient {
+                background-clip: text;
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+            }
+            .bg-blur {
+                backdrop-filter: blur(8px);
+                -webkit-backdrop-filter: blur(8px);
+            }
+        }
+        
+        body {
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+        
+        #canvas-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background-color: #f7fff7;
+        }
+        
+        .balloon {
+            position: absolute;
+            cursor: pointer;
+            transition: transform 0.3s ease;
+            z-index: 1000;
+            pointer-events: auto;
+        }
+        
+        .balloon:hover {
+            transform: scale(1.1);
+        }
+        
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            opacity: 0;
+            z-index: 2000;
+        }
+        
+        .wish {
+            position: absolute;
+            font-size: 24px;
+            font-weight: bold;
+            color: white;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 2000;
+            background-color: rgba(0,0,0,0.5);
+            padding: 8px 16px;
+            border-radius: 20px;
+        }
+    </style>
+</head>
+<body class="bg-light min-h-screen flex items-center justify-center">
+    <!-- 简单背景 -->
+    <div id="canvas-bg"></div>
+    
+    <!-- 主要祝福区域 -->
+    <div class="container mx-auto px-4 py-8 z-10">
+        <div class="max-w-md mx-auto text-center">
+            <!-- 标题 -->
+            <h1 class="text-5xl md:text-6xl font-bold mb-4 text-gradient bg-gradient-to-r from-primary via-secondary to-accent">
+                生日快乐
+            </h1>
+            
+            <!-- 名字 -->
+            <div class="mb-8 animate-float">
+                <span id="name" class="text-6xl md:text-8xl font-bold text-white text-shadow">
+                    蔡曹宇
+                </span>
+            </div>
+            
+            <!-- 祝福语 -->
+            <div class="bg-white bg-opacity-70 bg-blur p-6 rounded-xl shadow-lg mb-8">
+                <p class="text-xl md:text-2xl text-dark mb-4">
+                    愿你在新的一岁里，
+                </p>
+                <p class="text-xl md:text-2xl text-dark font-bold">
+                    充满无限可能，绽放独特光彩！
+                </p>
+            </div>
+            
+            <!-- 互动提示 -->
+            <div class="flex items-center justify-center text-dark animate-pulse">
+                <i class="fa fa-hand-pointer-o mr-2 text-secondary"></i>
+                <p>点击气球，有惊喜哦！</p>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 状态日志
+        function logStatus(message) {
+            console.log(`[生日祝福] ${message}`);
+        }
+        
+        // 等待DOM加载完成
+        document.addEventListener('DOMContentLoaded', function() {
+            logStatus('DOM加载完成，初始化功能');
+            
+            // 初始化简单背景
+            initSimpleBackground();
+            
+            // 初始化名字动画
+            initNameAnimation();
+            
+            // 初始化气球 - 延迟一秒确保其他元素加载完成
+            setTimeout(function() {
+                logStatus('初始化气球功能');
+                initBalloons();
+            }, 1000);
+        });
+        
+        // 简单背景
+        function initSimpleBackground() {
+            logStatus('初始化简单背景');
+            
+            const canvas = document.createElement('canvas');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            canvas.style.position = 'fixed';
+            canvas.style.top = '0';
+            canvas.style.left = '0';
+            canvas.style.zIndex = '-1';
+            
+            const ctx = canvas.getContext('2d');
+            
+            // 绘制渐变背景
+            const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+            gradient.addColorStop(0, '#f7fff7');
+            gradient.addColorStop(0.5, '#ffe066');
+            gradient.addColorStop(1, '#f7fff7');
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制一些简单的几何图形
+            const colors = ['#FF6B6B', '#4ECDC4', '#FFE066', '#95E1D3', '#F38181'];
+            
+            for (let i = 0; i < 20; i++) {
+                const x = Math.random() * canvas.width;
+                const y = Math.random() * canvas.height;
+                const size = Math.random() * 50 + 20;
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                
+                ctx.fillStyle = `rgba(${hexToRgb(color)}, 0.3)`;
+                
+                switch (Math.floor(Math.random() * 3)) {
+                    case 0: // 圆形
+                        ctx.beginPath();
+                        ctx.arc(x, y, size, 0, Math.PI * 2);
+                        ctx.fill();
+                        break;
+                    case 1: // 三角形
+                        ctx.beginPath();
+                        ctx.moveTo(x, y - size);
+                        ctx.lineTo(x - size, y + size);
+                        ctx.lineTo(x + size, y + size);
+                        ctx.closePath();
+                        ctx.fill();
+                        break;
+                    case 2: // 正方形
+                        ctx.fillRect(x - size, y - size, size * 2, size * 2);
+                        break;
+                }
+            }
+            
+            // 添加到页面
+            document.body.appendChild(canvas);
+            
+            // 响应窗口大小变化
+            window.addEventListener('resize', function() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+                
+                // 重新绘制背景
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                // 重新绘制几何图形
+                for (let i = 0; i < 20; i++) {
+                    const x = Math.random() * canvas.width;
+                    const y = Math.random() * canvas.height;
+                    const size = Math.random() * 50 + 20;
+                    const color = colors[Math.floor(Math.random() * colors.length)];
+                    
+                    ctx.fillStyle = `rgba(${hexToRgb(color)}, 0.3)`;
+                    
+                    switch (Math.floor(Math.random() * 3)) {
+                        case 0: // 圆形
+                            ctx.beginPath();
+                            ctx.arc(x, y, size, 0, Math.PI * 2);
+                            ctx.fill();
+                            break;
+                        case 1: // 三角形
+                            ctx.beginPath();
+                            ctx.moveTo(x, y - size);
+                            ctx.lineTo(x - size, y + size);
+                            ctx.lineTo(x + size, y + size);
+                            ctx.closePath();
+                            ctx.fill();
+                            break;
+                        case 2: // 正方形
+                            ctx.fillRect(x - size, y - size, size * 2, size * 2);
+                            break;
+                    }
+                }
+            });
+            
+            // 辅助函数：将十六进制颜色转换为RGB
+            function hexToRgb(hex) {
+                // 移除#号
+                hex = hex.replace('#', '');
+                
+                // 解析RGB值
+                const r = parseInt(hex.substring(0, 2), 16);
+                const g = parseInt(hex.substring(2, 4), 16);
+                const b = parseInt(hex.substring(4, 6), 16);
+                
+                return `${r}, ${g}, ${b}`;
+            }
+        }
+        
+        // 名字动画
+        function initNameAnimation() {
+            const nameElement = document.getElementById('name');
+            const letters = nameElement.textContent.split('');
+            
+            // 清空元素
+            nameElement.textContent = '';
+            
+            // 为每个字母创建span
+            letters.forEach((letter, index) => {
+                const span = document.createElement('span');
+                span.textContent = letter;
+                span.style.opacity = '0';
+                span.style.transform = 'translateY(20px)';
+                span.style.display = 'inline-block';
+                
+                nameElement.appendChild(span);
+                
+                // 简单动画
+                let startTime = Date.now();
+                const duration = 600;
+                const delay = index * 200;
+                
+                setTimeout(() => {
+                    function animate() {
+                        const elapsed = Date.now() - startTime;
+                        const progress = Math.min(elapsed / duration, 1);
+                        
+                        if (progress < 1) {
+                            const opacity = progress;
+                            const y = 20 - progress * 20;
+                            
+                            span.style.opacity = opacity;
+                            span.style.transform = `translateY(${y}px)`;
+                            requestAnimationFrame(animate);
+                        } else {
+                            span.style.opacity = 1;
+                            span.style.transform = 'translateY(0)';
+                        }
+                    }
+                    
+                    requestAnimationFrame(animate);
+                }, delay);
+            });
+            
+            // 添加闪烁效果
+            setInterval(() => {
+                const spans = nameElement.querySelectorAll('span');
+                
+                spans.forEach((span, index) => {
+                    setTimeout(() => {
+                        span.style.transform = 'scale(1.1)';
+                        
+                        setTimeout(() => {
+                            span.style.transform = 'scale(1)';
+                        }, 300);
+                    }, index * 100);
+                });
+            }, 3000);
+        }
+        
+        // 气球功能
+        function initBalloons() {
+            logStatus('初始化气球功能');
+            
+            const balloonColors = ['#FF6B6B', '#4ECDC4', '#FFE066', '#95E1D3', '#F38181'];
+            const wishes = [
+                '生日快乐',
+                '学业进步',
+                '天天开心',
+                '健康成长',
+                '梦想成真',
+                '前程似锦',
+                '活力满满',
+                '笑容常在',
+                '热爱数学',
+                'Happy Birthday',
+                'Academic Progress',
+                'Be Happy Every Day',
+                'Healthy Growth',
+                'May Your Dreams Come True',
+                'Bright Future',
+                'Full of Energy',
+                'Keep Smiling',
+                'Love Mathematics'
+            ];
+            
+            // 创建气球
+            function createBalloon() {
+                logStatus('创建新气球');
+                
+                try {
+                    const balloon = document.createElement('div');
+                    balloon.className = 'balloon';
+                    
+                    // 随机选择气球颜色
+                    const color = balloonColors[Math.floor(Math.random() * balloonColors.length)];
+                    
+                    // 设置气球样式
+                    balloon.innerHTML = `
+                        <svg width="60" height="80" viewBox="0 0 60 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M30 10C41.0457 10 50 18.9543 50 30C50 41.0457 41.0457 50 30 50C18.9543 50 10 41.0457 10 30C10 18.9543 18.9543 10 30 10Z" fill="${color}"/>
+                            <path d="M30 50C30 55 25 60 25 65C25 70 35 70 35 65C35 60 30 55 30 50Z" fill="${color}"/>
+                            <path d="M30 65L30 80" stroke="${color}" stroke-width="2"/>
+                        </svg>
+                    `;
+                    
+                    // 随机位置 - 从屏幕底部进入
+                    const posX = Math.random() * (window.innerWidth - 120) + 60;
+                    const posY = window.innerHeight + 100;
+                    
+                    balloon.style.left = `${posX}px`;
+                    balloon.style.top = `${posY}px`;
+                    balloon.style.zIndex = '1000';
+                    
+                    // 添加到页面
+                    document.body.appendChild(balloon);
+                    logStatus(`气球添加到页面: (${posX.toFixed(0)}, ${posY.toFixed(0)})`);
+                    
+                    // 简单的上升动画
+                    let startTime = Date.now();
+                    const duration = Math.random() * 5 + 10; // 10-15秒
+                    const totalDistance = window.innerHeight + 200; // 总上升距离
+                    
+                    function animateBalloon() {
+                        const elapsed = Date.now() - startTime;
+                        const progress = Math.min(elapsed / (duration * 1000), 1);
+                        
+                        if (progress < 1 && document.body.contains(balloon)) {
+                            const currentY = posY - progress * totalDistance;
+                            balloon.style.top = `${currentY}px`;
+                            requestAnimationFrame(animateBalloon);
+                        } else {
+                            logStatus('气球动画结束，移除气球');
+                            if (document.body.contains(balloon)) {
+                                document.body.removeChild(balloon);
+                            }
+                        }
+                    }
+                    
+                    // 立即开始动画
+                    requestAnimationFrame(animateBalloon);
+                    
+                    // 点击气球事件
+                    balloon.addEventListener('click', function(e) {
+                        logStatus('气球被点击');
+                        
+                        // 获取气球被点击时的当前位置
+                        const rect = balloon.getBoundingClientRect();
+                        const currentX = rect.left + rect.width / 2;
+                        const currentY = rect.top + rect.height / 2;
+                        
+                        // 移除气球
+                        if (document.body.contains(balloon)) {
+                            document.body.removeChild(balloon);
+                        }
+                        
+                        // 随机选择祝福语
+                        const wish = wishes[Math.floor(Math.random() * wishes.length)];
+                        
+                        // 显示祝福语
+                        showWish(currentX, currentY, wish);
+                        
+                        // 播放爆炸动画
+                        createConfetti(currentX, currentY);
+                        
+                        // 阻止事件冒泡
+                        e.stopPropagation();
+                    });
+                    
+                } catch (error) {
+                    logStatus(`创建气球时出错: ${error.message}`);
+                    console.error(error);
+                }
+            }
+            
+            // 显示祝福语
+            function showWish(x, y, text) {
+                logStatus(`显示祝福语: "${text}" 在位置 (${x.toFixed(0)}, ${y.toFixed(0)})`);
+                
+                try {
+                    const wish = document.createElement('div');
+                    wish.className = 'wish';
+                    wish.textContent = text;
+                    
+                    // 设置位置
+                    wish.style.left = `${x}px`;
+                    wish.style.top = `${y}px`;
+                    wish.style.transform = 'translate(-50%, -50%)';
+                    wish.style.zIndex = '2000';
+                    
+                    // 添加到页面
+                    document.body.appendChild(wish);
+                    
+                    // 简单的动画
+                    let startTime = Date.now();
+                    const duration = 1500; // 1.5秒
+                    
+                    function animateWish() {
+                        const elapsed = Date.now() - startTime;
+                        const progress = Math.min(elapsed / duration, 1);
+                        
+                        if (progress < 1 && document.body.contains(wish)) {
+                            const opacity = 1 - progress;
+                            const yOffset = progress * 150;
+                            const scale = 1 + progress * 0.2;
+                            
+                            wish.style.opacity = opacity;
+                            wish.style.transform = `translate(-50%, calc(-50% - ${yOffset}px)) scale(${scale})`;
+                            requestAnimationFrame(animateWish);
+                        } else {
+                            logStatus('祝福语动画结束，移除祝福语');
+                            if (document.body.contains(wish)) {
+                                document.body.removeChild(wish);
+                            }
+                        }
+                    }
+                    
+                    requestAnimationFrame(animateWish);
+                    
+                } catch (error) {
+                    logStatus(`显示祝福语时出错: ${error.message}`);
+                    console.error(error);
+                }
+            }
+            
+            // 创建五彩纸屑
+            function createConfetti(x, y) {
+                logStatus(`创建五彩纸屑 at (${x.toFixed(0)}, ${y.toFixed(0)})`);
+                
+                try {
+                    const colors = ['#FF6B6B', '#4ECDC4', '#FFE066', '#95E1D3', '#F38181', '#FFD166', '#06D6A0', '#118AB2'];
+                    const numConfetti = 20;
+                    
+                    for (let i = 0; i < numConfetti; i++) {
+                        const confetti = document.createElement('div');
+                        confetti.className = 'confetti';
+                        
+                        // 随机颜色
+                        const color = colors[Math.floor(Math.random() * colors.length)];
+                        confetti.style.backgroundColor = color;
+                        
+                        // 随机形状
+                        const size = Math.random() * 8 + 4;
+                        confetti.style.width = `${size}px`;
+                        confetti.style.height = `${size}px`;
+                        
+                        // 随机旋转
+                        confetti.style.transform = `rotate(${Math.random() * 360}deg)`;
+                        
+                        // 设置位置
+                        confetti.style.left = `${x}px`;
+                        confetti.style.top = `${y}px`;
+                        confetti.style.zIndex = '2000';
+                        
+                        // 添加到页面
+                        document.body.appendChild(confetti);
+                        
+                        // 简单的动画
+                        const angle = Math.random() * Math.PI * 2;
+                        const speed = Math.random() * 4 + 2;
+                        const lifetime = Math.random() * 1.5 + 1.5;
+                        
+                        let startTime = Date.now();
+                        
+                        function animateConfetti() {
+                            const elapsed = Date.now() - startTime;
+                            const progress = Math.min(elapsed / (lifetime * 1000), 1);
+                            
+                            if (progress < 1 && document.body.contains(confetti)) {
+                                const xOffset = Math.cos(angle) * speed * 40 * progress;
+                                const yOffset = Math.sin(angle) * speed * 40 * progress + lifetime * 40 * progress;
+                                const opacity = 1 - progress;
+                                
+                                confetti.style.transform = `translate(${xOffset}px, ${yOffset}px) rotate(${Math.random() * 360}deg)`;
+                                confetti.style.opacity = opacity;
+                                requestAnimationFrame(animateConfetti);
+                            } else {
+                                if (document.body.contains(confetti)) {
+                                    document.body.removeChild(confetti);
+                                }
+                            }
+                        }
+                        
+                        requestAnimationFrame(animateConfetti);
+                    }
+                    
+                } catch (error) {
+                    logStatus(`创建五彩纸屑时出错: ${error.message}`);
+                    console.error(error);
+                }
+            }
+            
+            // 定时创建气球
+            function spawnBalloons() {
+                try {
+                    createBalloon();
+                    
+                    // 随机间隔创建下一个气球
+                    const interval = Math.random() * 2000 + 1000; // 1-3秒
+                    logStatus(`下一个气球将在 ${interval}ms 后创建`);
+                    
+                    setTimeout(spawnBalloons, interval);
+                    
+                } catch (error) {
+                    logStatus(`定时创建气球时出错: ${error.message}`);
+                    console.error(error);
+                    // 出错后重试
+                    setTimeout(spawnBalloons, 3000);
+                }
+            }
+            
+            // 立即创建一个气球
+            setTimeout(function() {
+                createBalloon();
+                
+                // 开始定时创建气球
+                setTimeout(spawnBalloons, 2000);
+            }, 1000);
+        }
+    </script>
+
+
+</body></html>
