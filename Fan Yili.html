@@ -56,10 +56,10 @@ input[type=number]{width:6rem;padding:.3rem}input[type=range]{width:11rem}
 <label>GCC-PHAT 最大时间差 ms <input id="maxLagMs" type="number" min="0" max="20" step=".1" value="1"></label>
 </div>
 <div class="flame-controls">
-<label>燃料 <input id="fuelSlider" type="range" min=".2" max="1.2" step=".01" value=".62"><output id="fuelOut">.62</output></label>
+<label>燃料 <input id="fuelSlider" type="range" min=".2" max="1.2" step=".01" value=".2"><output id="fuelOut">.20</output></label>
 <label>涡流 <input id="swirlSlider" type="range" min="0" max="5" step=".05" value="2.1"><output id="swirlOut">2.10</output></label>
 <label>烟雾 <input id="smokeSlider" type="range" min="0" max=".5" step=".01" value=".10"><output id="smokeOut">.10</output></label>
-<label>火源半径 <input id="radiusSlider" type="range" min=".01" max=".15" step=".005" value=".045"><output id="radiusOut">.045</output></label>
+<label>火源半径 <input id="radiusSlider" type="range" min=".01" max=".15" step=".005" value=".01"><output id="radiusOut">.010</output></label>
 <label>中间后仰 <input id="backwardSlider" type="range" min="0" max="1" step=".01" value=".48"><output id="backwardOut">.48</output></label>
 <label>声音响应 <input id="gainSlider" type="range" min="0" max="1.5" step=".05" value="1"><output id="gainOut">1.00</output></label>
 </div>
@@ -186,10 +186,10 @@ class FireSimulation {
   constructor(renderer, emitterPositions) {
     this.renderer = renderer;
     this.time = uniform(0);
-    this.fuel = uniform(0.62);
+    this.fuel = uniform(0.2);
     this.swirl = uniform(2.1);
     this.smoke = uniform(0.1);
-    this.radius = uniform(0.045);
+    this.radius = uniform(0.01);
     this.windCenter = uniform(new THREE.Vector2(0, 0));
     this.windDir = uniform(new THREE.Vector2(0, 0));
     this.windStrength = uniform(0);
@@ -310,7 +310,7 @@ const volumeFn = wgslFn(`fn renderCandleFire(uv:vec2<f32>,aspect:f32,eye:vec3<f3
 // ================= UI / audio =================
 const $ = id => document.getElementById(id);
 const wishEl = $('wish');
-const flameParams = { fuel: .62, swirl: 2.1, smoke: .10, radius: .045, backward: .48, gain: 1 };
+const flameParams = { fuel: .2, swirl: 2.1, smoke: .10, radius: .01, backward: .48, gain: 1 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 function syncFlameParams(){
