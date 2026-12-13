@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RealFire 3D Candle · 生日快乐</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:#09090c;color:#f4e9dc;font-family:system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100%;height:100%}#scene{position:fixed;inset:0}
+.hud{position:fixed;inset:0;pointer-events:none;padding:1rem;display:grid;grid-template-rows:auto 1fr auto;gap:1rem}
+.panel{pointer-events:auto;padding:.85rem 1rem;border:1px solid rgba(255,255,255,.12);border-radius:.65rem;background:rgba(12,10,12,.8);backdrop-filter:blur(8px)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem}
+button{font:inherit;padding:.55rem .9rem;border:1px solid #6f5b4a;border-radius:.45rem;color:#fff4e6;background:#38291f;cursor:pointer}
+button:hover{background:#4b3728}button:disabled{opacity:.55;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem;margin-top:.65rem}
+.metric{min-width:0}.label{color:#c8b7a7;font-size:.78rem}.value{font-size:1.05rem;overflow-wrap:anywhere}
+.controls{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;margin-top:.65rem}
+label{display:inline-flex;gap:.4rem;align-items:center;color:#d9caba;font-size:.9rem}
+input[type=number]{width:6rem;padding:.3rem}input[type=range]{width:11rem}
+.flame-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem 1rem;margin-top:.65rem}
+.flame-controls label{width:100%;justify-content:space-between}
+.flame-controls output{min-width:3.2rem;color:#ffd9a8;font-variant-numeric:tabular-nums}
+.meter{height:.45rem;background:rgba(255,255,255,.12);border-radius:1rem;overflow:hidden;margin-top:.45rem}
+.meter>div{height:100%;width:0;background:#ff9a4a;transition:width .08s linear}
+.note{color:#b9aaa0;font-size:.82rem;margin-top:.45rem}#error{color:#ff9a8a;white-space:pre-wrap;margin-top:.5rem}
+.bottom{width:min(100%,760px)}.hidden{display:none!important}
+.toolbar{position:fixed;top:1rem;left:1rem;z-index:10;display:flex;gap:.5rem;pointer-events:auto}
+@media(max-width:640px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#wish{position:fixed;inset:0;z-index:5;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8rem;text-align:center;opacity:0;transform:scale(.94) translateY(14px);transition:opacity 2.2s ease,transform 2.6s cubic-bezier(.22,1,.36,1)}
+#wish.show{opacity:1;transform:scale(1) translateY(0)}
+#wish .wish-line{font-family:"Songti SC","STSong","Noto Serif SC","SimSun",serif;font-weight:700;font-size:clamp(2.4rem,9vw,6rem);letter-spacing:.16em;padding-left:.16em;background:linear-gradient(180deg,#ffc25c 0%,#ff8a1e 55%,#cf3d18 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 14px rgba(207,61,24,.22))}
+#wish .wish-name{font-family:"Songti SC","STSong","Noto Serif SC","SimSun",serif;font-weight:600;font-size:clamp(1.15rem,3.4vw,2.1rem);letter-spacing:.45em;padding-left:.45em;color:#9a4a25;opacity:.92}
+#wish.show .wish-line{animation:wishGlow 4.5s ease-in-out infinite}
+@keyframes wishGlow{0%,100%{filter:drop-shadow(0 2px 12px rgba(207,61,24,.18))}50%{filter:drop-shadow(0 2px 24px rgba(207,61,24,.34))}}
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="wish" aria-live="polite"><div class="wish-line">生日快乐</div><div class="wish-name">范一力</div></div>
+<div class="toolbar"><button id="start">开始麦克风</button><button id="pause">暂停</button><button id="relight">重新点燃</button><button id="devToggle">开发者面板</button></div>
+<div class="hud">
+<div id="devPanel" class="hidden"><div class="top panel"><button id="stop" disabled>停止</button><span id="micStatus">未开始</span></div></div>
+<div></div>
+<div id="devBottom" class="bottom panel hidden">
+<div class="grid">
+<div class="metric"><div class="label">声音方向</div><div id="direction" class="value">中间</div></div>
+<div class="metric"><div class="label">声音大小 RMS</div><div id="volume" class="value">0</div></div>
+<div class="metric"><div class="label">风力强度</div><div id="strength" class="value">0%</div></div>
+<div class="metric"><div class="label">燃烧蜡烛</div><div id="candleState" class="value">6 / 6</div></div>
+</div>
+<div class="meter"><div id="meterFill"></div></div>
+<div class="controls">
+<label>吹灭阈值 <input id="blowThreshold" type="number" min=".001" max="1" step=".001" value=".02"></label>
+<label>噪声基线 <input id="noiseFloor" type="number" min="0" max="1" step=".001" value=".002"></label>
+<label>GCC-PHAT 最大时间差 ms <input id="maxLagMs" type="number" min="0" max="20" step=".1" value="1"></label>
+</div>
+<div class="flame-controls">
+<label>燃料 <input id="fuelSlider" type="range" min=".2" max="1.2" step=".01" value=".62"><output id="fuelOut">.62</output></label>
+<label>涡流 <input id="swirlSlider" type="range" min="0" max="5" step=".05" value="2.1"><output id="swirlOut">2.10</output></label>
+<label>烟雾 <input id="smokeSlider" type="range" min="0" max=".5" step=".01" value=".10"><output id="smokeOut">.10</output></label>
+<label>火源半径 <input id="radiusSlider" type="range" min=".01" max=".15" step=".005" value=".045"><output id="radiusOut">.045</output></label>
+<label>中间后仰 <input id="backwardSlider" type="range" min="0" max="1" step=".01" value=".48"><output id="backwardOut">.48</output></label>
+<label>声音响应 <input id="gainSlider" type="range" min="0" max="1.5" step=".05" value="1"><output id="gainOut">1.00</output></label>
+</div>
+<div id="tdoaResult" class="note">TDOA / GCC-PHAT：未开始</div><div id="debug" class="note"></div><div id="error"></div>
+</div>
+</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.tsl.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three/webgpu';
+import { uniform, uv, texture, storage, wgslFn, instanceIndex } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// ===== 单域 48³（H=0.0625，域高 3）=====
+const NX = 48, NY = 48, NZ = 48;
+const COUNT = NX * NY * NZ;
+const H = 3 / NX;
+const DOMAIN_H = NY * H;   // = 3
+const DT = 1/60;
+const f = n => Number(n).toFixed(10);
+
+const indexFn = wgslFn(`fn cell(p:vec3<i32>)->u32{let q=clamp(p,vec3<i32>(0),vec3<i32>(${NX-1},${NY-1},${NZ-1}));return u32(q.x+${NX}*(q.y+${NY}*q.z));}`);
+const sampleFn = wgslFn(`fn sampleField(field:ptr<storage,array<vec4<f32>>,read>,pos:vec3<f32>)->vec4<f32>{let p=clamp(pos,vec3<f32>(0.),vec3<f32>(${f(NX-1.001)},${f(NY-1.001)},${f(NZ-1.001)}));let b=vec3<i32>(floor(p));let fr=fract(p);let a=mix((*field)[cell(b)],(*field)[cell(b+vec3<i32>(1,0,0))],fr.x);let c=mix((*field)[cell(b+vec3<i32>(0,1,0))],(*field)[cell(b+vec3<i32>(1,1,0))],fr.x);let d=mix((*field)[cell(b+vec3<i32>(0,0,1))],(*field)[cell(b+vec3<i32>(1,0,1))],fr.x);let e=mix((*field)[cell(b+vec3<i32>(0,1,1))],(*field)[cell(b+vec3<i32>(1,1,1))],fr.x);return mix(mix(a,c,fr.y),mix(d,e,fr.y),fr.z);}`,[indexFn]);
+
+// 水滴形注入：横向 4 次方（清晰边界）+ 纵向 2 次方（柔和尾焰）+ 向上收窄
+// 关键：半径保底 1.5H（0.094），确保任何 slider 值下每根蜡烛都命中格点
+const emitterShapeFn = wgslFn(`
+fn emitterShape(world:vec3<f32>, e:vec3<f32>, radius:f32) -> f32 {
+  let rH = max(radius, ${f(H*1.5)});
+  let rV = max(radius*1.6, ${f(H*2.5)});
+  let dy = world.y - e.y;
+  let shrink = 1.0 - 0.25 * clamp(dy / rV, 0.0, 1.0);
+  let rW = rH * shrink;
+  let dxz = length(world.xz - e.xz);
+  return exp(-pow(dxz/rW, 4.0)) * exp(-pow(dy/rV, 2.0));
+}`);
+
+const noiseFn = wgslFn(`fn noise3(p:vec3<f32>)->f32{let b=floor(p);var fr=fract(p);fr=fr*fr*(3.-2.*fr);let n=dot(b,vec3<f32>(1.,57.,113.));let a=fract(sin(vec4<f32>(n,n+1.,n+57.,n+58.))*43758.5453);let c=fract(sin(vec4<f32>(n+113.,n+114.,n+170.,n+171.))*43758.5453);return mix(mix(mix(a.x,a.y,fr.x),mix(a.z,a.w,fr.x),fr.y),mix(mix(c.x,c.y,fr.x),mix(c.z,c.w,fr.x),fr.y),fr.z);}`);
+const curlNoiseFn = wgslFn(`fn curlNoise3(p:vec3<f32>)->vec3<f32>{
+  let e=0.001;
+  let nx=noise3(p+vec3<f32>(e,0.,0.))-noise3(p-vec3<f32>(e,0.,0.));
+  let ny=noise3(p+vec3<f32>(0.,e,0.))-noise3(p-vec3<f32>(0.,e,0.));
+  let nz=noise3(p+vec3<f32>(0.,0.,e))-noise3(p-vec3<f32>(0.,0.,e));
+  let dyz=vec3<f32>(ny,0.,nz);let dxz=vec3<f32>(0.,nx,nz);let dxy=vec3<f32>(nx,ny,0.);
+  return vec3<f32>(dxy.z-dyz.y,dxz.z-dxy.x,dyz.x-dxz.y)/(2.0*e);
+}`,[noiseFn]);
+
+const curlFn = wgslFn(`fn curlAt(v:ptr<storage,array<vec4<f32>>,read>,p:vec3<i32>)->vec3<f32>{let x=(*v)[cell(p+vec3<i32>(1,0,0))].xyz-(*v)[cell(p-vec3<i32>(1,0,0))].xyz;let y=(*v)[cell(p+vec3<i32>(0,1,0))].xyz-(*v)[cell(p-vec3<i32>(0,1,0))].xyz;let z=(*v)[cell(p+vec3<i32>(0,0,1))].xyz-(*v)[cell(p-vec3<i32>(0,0,1))].xyz;return vec3<f32>(y.z-z.y,z.x-x.z,x.y-y.x)*${f(1/(2*H))};}`,[indexFn]);
+const cacheCurlFn = wgslFn(`fn cacheCurl(i:u32,v:ptr<storage,array<vec4<f32>>,read>,out:ptr<storage,array<vec4<f32>>,read_write>)->void{if(i>=${COUNT}u){return;}let p=vec3<i32>(vec3<u32>(i%${NX}u,(i/${NX}u)%${NY}u,i/${NX*NY}u));let c=curlAt(v,p);(*out)[i]=vec4<f32>(c,length(c));}`,[curlFn]);
+
+// 单域 advance：6 根蜡烛 emitter 和 health 全部以参数传入（无 storage 数组索引）
+const advanceFn = wgslFn(`
+fn advance(i:u32,v:ptr<storage,array<vec4<f32>>,read>,s:ptr<storage,array<vec4<f32>>,read>,curls:ptr<storage,array<vec4<f32>>,read>,vo:ptr<storage,array<vec4<f32>>,read_write>,so:ptr<storage,array<vec4<f32>>,read_write>,
+  t:f32,fuel:f32,swirl:f32,wc:vec2<f32>,wd:vec2<f32>,ws:f32,smoke:f32,radius:f32,emitterScale:f32,
+  e0:vec3<f32>,e1:vec3<f32>,e2:vec3<f32>,e3:vec3<f32>,e4:vec3<f32>,e5:vec3<f32>,
+  h0:f32,h1:f32,h2:f32,h3:f32,h4:f32,h5:f32)->void{
+  if(i>=${COUNT}u){return;}
+  let p=vec3<i32>(vec3<u32>(i%${NX}u,(i/${NX}u)%${NY}u,i/${NX*NY}u));let fp=vec3<f32>(p);
+  let dt=${f(DT)};let h=${f(H)};
+  let mid=fp-(*v)[i].xyz*(0.5*dt/h);
+  let back=fp-sampleField(v,mid).xyz*(dt/h);
+  var vel=sampleField(v,back).xyz*exp(-2.0*dt);
+  var state=sampleField(s,back);
+  state.x*=exp(-3.5*dt);state.z*=exp(-0.8*dt);
+  let world=(fp+vec3<f32>(0.5))*h-vec3<f32>(1.5,0.,1.5);
+
+  var source = emitterShape(world,e0,radius)*h0
+             + emitterShape(world,e1,radius)*h1
+             + emitterShape(world,e2,radius)*h2
+             + emitterShape(world,e3,radius)*h3
+             + emitterShape(world,e4,radius)*h4
+             + emitterShape(world,e5,radius)*h5;
+  let pulse=0.64+0.24*sin(t*4.1+world.x*17.0)+0.12*sin(t*7.7+world.z*21.0);
+  source*=emitterScale*(0.62+0.38*sin(world.x*19.0+t*2.4)*sin(world.z*17.0-t*1.8));
+  state.y+=source*fuel*dt*9.0*pulse;
+  state.x+=source*fuel*dt*5.0;
+
+  let burn=min(state.y,state.y*(1.0-exp(-5.5*dt))*smoothstep(0.08,0.4,state.x));
+  state.y-=burn;state.x=min(state.x+burn*3.8,2.0);
+  state.z=min(state.z+burn*smoke*1.2,4.0);state.w=burn/dt;
+
+  vel.y+=dt*(1.0*state.x-0.10*state.z);
+
+  let wd2=world.xz-wc;
+  let wFall=exp(-dot(wd2,wd2)*4.0);
+  vel.x+=dt*wd.x*ws*wFall*8.0;
+  vel.z+=dt*wd.y*ws*wFall*8.0;
+
+  let dx=vec3<i32>(1,0,0);let dy=vec3<i32>(0,1,0);let dz=vec3<i32>(0,0,1);
+  let grad=vec3<f32>((*curls)[cell(p+dx)].w-(*curls)[cell(p-dx)].w,(*curls)[cell(p+dy)].w-(*curls)[cell(p-dy)].w,(*curls)[cell(p+dz)].w-(*curls)[cell(p-dz)].w);
+  let nrm=grad/max(length(grad),0.0001);
+  vel+=dt*swirl*h*cross(nrm,(*curls)[i].xyz);
+
+  let cn=curlNoise3(world*8.0+vec3<f32>(0.,-t*2.5,0.));
+  vel+=cn*dt*swirl*0.9*min(state.x*0.6,1.0);
+  vel+=source*dt*vec3<f32>(sin(t*7.3+world.z*24.0)*1.0,0.7*pulse,cos(t*6.1+world.x*23.0)*1.0)*fuel;
+
+  let edge=min(min(min(fp.x,${f(NX-1)}-fp.x),min(fp.z,${f(NZ-1)}-fp.z)),${f(NY-1)}-fp.y);
+  let sponge=smoothstep(0.,${f(0.3125/H)},edge);
+  state*=mix(0.85,1.0,sponge);vel*=mix(0.93,1.0,sponge);
+  if(p.y==0){vel.y=max(vel.y,0.0);}
+  (*vo)[i]=vec4<f32>(clamp(vel,vec3<f32>(-2.0),vec3<f32>(2.0)),0.0);
+  (*so)[i]=max(state,vec4<f32>(0.0));
+}`,[sampleFn,emitterShapeFn,curlNoiseFn]);
+
+const divergenceFn = wgslFn(`fn divergence(i:u32,v:ptr<storage,array<vec4<f32>>,read>,d:ptr<storage,array<f32>,read_write>,po:ptr<storage,array<f32>,read_write>)->void{if(i>=${COUNT}u){return;}let p=vec3<i32>(vec3<u32>(i%${NX}u,(i/${NX}u)%${NY}u,i/${NX*NY}u));let dx=vec3<i32>(1,0,0);let dy=vec3<i32>(0,1,0);let dz=vec3<i32>(0,0,1);let div=((*v)[cell(p+dx)].x-(*v)[cell(p-dx)].x+(*v)[cell(p+dy)].y-(*v)[cell(p-dy)].y+(*v)[cell(p+dz)].z-(*v)[cell(p-dz)].z)*${f(1/(2*H))};(*d)[i]=div;(*po)[i]=0.;}`,[indexFn]);
+const jacobiFn = wgslFn(`fn jacobi(i:u32,pi:ptr<storage,array<f32>,read>,d:ptr<storage,array<f32>,read>,po:ptr<storage,array<f32>,read_write>)->void{if(i>=${COUNT}u){return;}let p=vec3<i32>(vec3<u32>(i%${NX}u,(i/${NX}u)%${NY}u,i/${NX*NY}u));if(p.x==0||p.x==${NX-1}||p.y==${NY-1}||p.z==0||p.z==${NZ-1}){(*po)[i]=0.;return;}let dx=vec3<i32>(1,0,0);let dy=vec3<i32>(0,1,0);let dz=vec3<i32>(0,0,1);let sum=(*pi)[cell(p+dx)]+(*pi)[cell(p-dx)]+(*pi)[cell(p+dy)]+(*pi)[cell(p-dy)]+(*pi)[cell(p+dz)]+(*pi)[cell(p-dz)];(*po)[i]=(sum-${f(H*H)}*(*d)[i])/6.0;}`,[indexFn]);
+const projectFn = wgslFn(`fn project(i:u32,v:ptr<storage,array<vec4<f32>>,read>,p:ptr<storage,array<f32>,read>,out:ptr<storage,array<vec4<f32>>,read_write>)->void{if(i>=${COUNT}u){return;}let q=vec3<i32>(vec3<u32>(i%${NX}u,(i/${NX}u)%${NY}u,i/${NX*NY}u));let dx=vec3<i32>(1,0,0);let dy=vec3<i32>(0,1,0);let dz=vec3<i32>(0,0,1);let grad=vec3<f32>((*p)[cell(q+dx)]-(*p)[cell(q-dx)],(*p)[cell(q+dy)]-(*p)[cell(q-dy)],(*p)[cell(q+dz)]-(*p)[cell(q-dz)])*${f(1/(2*H))};var vel=(*v)[i].xyz-grad;if(q.y==0){vel.y=0.;}(*out)[i]=vec4<f32>(vel,0.);}`,[indexFn]);
+
+function buffer(size = 4) {
+  const attribute = new THREE.StorageBufferAttribute(COUNT, size);
+  const type = size === 1 ? 'float' : 'vec4';
+  return {
+    attribute,
+    read: storage(attribute, type, COUNT).toReadOnly(),
+    write: storage(attribute, type, COUNT),
+  };
+}
+
+class FireSimulation {
+  constructor(renderer, emitterPositions) {
+    this.renderer = renderer;
+    this.time = uniform(0);
+    this.fuel = uniform(0.62);
+    this.swirl = uniform(2.1);
+    this.smoke = uniform(0.1);
+    this.radius = uniform(0.045);
+    this.windCenter = uniform(new THREE.Vector2(0, 0));
+    this.windDir = uniform(new THREE.Vector2(0, 0));
+    this.windStrength = uniform(0);
+    this.emitterScale = uniform(1);
+
+    // 6 个 emitter 位置 + 6 个 health，全部独立 uniform
+    this.emitters = Array.from({ length: 6 }, (_, i) => {
+      const p = emitterPositions[i] || emitterPositions[0];
+      return uniform(p.clone());
+    });
+    this.health = Array.from({ length: 6 }, () => uniform(1));
+
+    this.velocity = buffer();
+    this.temporary = buffer();
+    this.curls = buffer();
+    this.states = [buffer(), buffer()];
+    this.pressure = [buffer(1), buffer(1)];
+    this.div = buffer(1);
+    this.front = 0;
+
+    const i = instanceIndex;
+    const v = this.velocity, tmp = this.temporary;
+    const [p0, p1] = this.pressure;
+
+    this.cacheCurl = cacheCurlFn(i, v.read, this.curls.write).compute(COUNT);
+    this.advance = this.states.map((s, k) =>
+      advanceFn(
+        i, v.read, s.read, this.curls.read, tmp.write, this.states[1-k].write,
+        this.time, this.fuel, this.swirl,
+        this.windCenter, this.windDir, this.windStrength,
+        this.smoke, this.radius, this.emitterScale,
+        this.emitters[0], this.emitters[1], this.emitters[2],
+        this.emitters[3], this.emitters[4], this.emitters[5],
+        this.health[0], this.health[1], this.health[2],
+        this.health[3], this.health[4], this.health[5]
+      ).compute(COUNT)
+    );
+    this.divergence = divergenceFn(i, tmp.read, this.div.write, p0.write).compute(COUNT);
+    this.jacobi = [
+      jacobiFn(i, p0.read, this.div.read, p1.write).compute(COUNT),
+      jacobiFn(i, p1.read, this.div.read, p0.write).compute(COUNT),
+    ];
+    this.project = projectFn(i, tmp.read, p0.read, v.write).compute(COUNT);
+
+    this.sequences = this.advance.map(a => [
+      this.cacheCurl, a, this.divergence,
+      ...Array.from({ length: 16 }, (_, j) => this.jacobi[j % 2]),
+      this.project,
+    ]);
+  }
+  setHealth(idx, val) { if (idx >= 0 && idx < 6) this.health[idx].value = val; }
+  step() {
+    this.time.value += DT;
+    this.renderer.compute(this.sequences[this.front]);
+    this.front = 1 - this.front;
+  }
+  reset() {
+    for (const b of [this.velocity, this.temporary, this.curls,
+      ...this.states, ...this.pressure, this.div]) {
+      b.attribute.array.fill(0);
+      b.attribute.needsUpdate = true;
+    }
+    this.time.value = 0;
+    this.front = 0;
+  }
+}
+
+// 单域 ray-march（之前验证过能出火的版本）
+const volumeFn = wgslFn(`fn renderCandleFire(uv:vec2<f32>,aspect:f32,eye:vec3<f32>,right:vec3<f32>,up:vec3<f32>,forward:vec3<f32>,state:ptr<storage,array<vec4<f32>>,read>,time:f32)->vec4<f32>{
+  let screen=(uv*2.0-vec2<f32>(1.0))*vec2<f32>(aspect,-1.0);
+  let rd=normalize(forward+0.364*screen.x*right+0.364*screen.y*up);
+  let inv=1.0/rd;
+  let a=(vec3<f32>(-1.5,0.,-1.5)-eye)*inv;
+  let b=(vec3<f32>(1.5,${f(DOMAIN_H)},1.5)-eye)*inv;
+  let near3=min(a,b);let far3=max(a,b);
+  let enter=max(max(near3.x,near3.y),max(near3.z,0.));
+  let leave=min(min(far3.x,far3.y),far3.z);
+  if(leave<=enter){return vec4<f32>(0.0);}
+
+  var light=vec3<f32>(0.);
+  var trans=1.;
+  let step=${f(0.042)};
+  let jitter=fract(sin(dot(uv,vec2<f32>(1271.1,3117.7)))*43758.5453);
+  var dist=enter+jitter*step;
+
+  for(var j=0;j<80;j++){
+    if(dist>=leave||trans<0.008){break;}
+    let p=eye+rd*dist;
+    let gp=(p+vec3<f32>(1.5,0.,1.5))*${f(1/H)}-vec3<f32>(0.5);
+    let s=sampleField(state,gp);
+    if(s.x+s.z>0.002){
+      let advected=p*15.0-vec3<f32>(0.,time*2.3,0.);
+      let detail=0.72+0.42*noise3(advected)+0.18*noise3(advected*2.07);
+      let heat=s.x*detail;
+      let soot=s.z*(0.65+0.60*noise3(p*11.0-vec3<f32>(0.,time*0.65,0.)));
+      let hot=smoothstep(0.35,1.0,heat);
+      let extinction=soot*2.0+hot*0.85;
+      let alpha=1.0-exp(-extinction*step);
+
+      var color=mix(vec3<f32>(0.92,0.07,0.006),vec3<f32>(1.0,0.25,0.02),smoothstep(0.0,0.5,hot));
+      color=mix(color,vec3<f32>(1.0,0.45,0.06),smoothstep(0.35,0.85,hot));
+      color=mix(color,vec3<f32>(1.0,0.63,0.16),smoothstep(0.75,1.2,hot)*0.55);
+      var emission=color*hot*1.5;
+      emission+=vec3<f32>(0.02,0.06,0.7)*s.w*exp(-p.y*14.0)*0.6;
+
+      light+=trans*emission*alpha/max(extinction,0.0001);
+      trans*=1.0-alpha;
+    }
+    dist+=step;
+  }
+
+  let radiance=max(light*0.85,vec3<f32>(0.));
+  let peak=max(max(radiance.r,radiance.g),radiance.b);
+  let alpha=clamp(pow(peak,0.28)*2.2,0.,1.);
+  return vec4<f32>(radiance/max(peak,0.0001),alpha);
+}`,[sampleFn,noiseFn]);
+
+// ================= UI / audio =================
+const $ = id => document.getElementById(id);
+const wishEl = $('wish');
+const flameParams = { fuel: .62, swirl: 2.1, smoke: .10, radius: .045, backward: .48, gain: 1 };
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+function syncFlameParams(){
+  flameParams.fuel=+$('fuelSlider').value; flameParams.swirl=+$('swirlSlider').value;
+  flameParams.smoke=+$('smokeSlider').value; flameParams.radius=+$('radiusSlider').value;
+  flameParams.backward=+$('backwardSlider').value; flameParams.gain=+$('gainSlider').value;
+  $('fuelOut').textContent=flameParams.fuel.toFixed(2);
+  $('swirlOut').textContent=flameParams.swirl.toFixed(2);
+  $('smokeOut').textContent=flameParams.smoke.toFixed(2);
+  $('radiusOut').textContent=flameParams.radius.toFixed(3);
+  $('backwardOut').textContent=flameParams.backward.toFixed(2);
+  $('gainOut').textContent=flameParams.gain.toFixed(2);
+  const sim=window.fire?.simulation;
+  if(sim){ sim.fuel.value=flameParams.fuel; sim.swirl.value=flameParams.swirl;
+    sim.smoke.value=flameParams.smoke; sim.radius.value=flameParams.radius; }
+}
+['fuelSlider','swirlSlider','smokeSlider','radiusSlider','backwardSlider','gainSlider']
+  .forEach(id=>$(id).addEventListener('input',syncFlameParams));
+syncFlameParams();
+function showError(e){ console.error(e); $('error').textContent = e?.message || String(e); }
+
+async function init(){
+  if(!navigator.gpu) throw new Error('需要 WebGPU');
+  const renderer = new THREE.WebGPURenderer({ antialias:false, forceWebGL:false });
+  await renderer.init();
+  if(!renderer.backend.isWebGPUBackend) throw new Error('WebGPU 后端不可用');
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.toneMapping = THREE.NoToneMapping;
+  $('scene').appendChild(renderer.domElement);
+
+  // 关键：错误监听——如果 shader 编译失败，直接显示
+  renderer.backend.device.addEventListener('uncapturederror', event => {
+    console.error('WebGPU error:', event.error);
+    showError(new Error('WebGPU: ' + event.error.message));
+  });
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xffffff);
+  scene.add(new THREE.HemisphereLight(0xfff2e0, 0x241a16, 1.25));
+  const key = new THREE.DirectionalLight(0xffd9b0, 1.15);
+  key.position.set(2.5, 4, 3);
+  scene.add(key);
+
+  const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, .01, 100);
+
+  const gltf = await new GLTFLoader().loadAsync('./birthday-cake.glb');
+  const cake = gltf.scene;
+  cake.scale.setScalar(4);
+  cake.updateMatrixWorld(true);
+
+  function extractFlameCenters(mesh){
+    const g=mesh.geometry, pos=g?.attributes?.position, idx=g?.index;
+    if(!pos||!idx) return [];
+    const par=Array.from({length:pos.count},(_,i)=>i);
+    const find=a=>{while(par[a]!==a){par[a]=par[par[a]];a=par[a]}return a};
+    const uni=(a,b)=>{a=find(a);b=find(b);if(a!==b)par[b]=a};
+    for(let i=0;i<idx.count;i+=3){uni(idx.getX(i),idx.getX(i+1));uni(idx.getX(i+1),idx.getX(i+2))}
+    const groups=new Map(), v=new THREE.Vector3();
+    for(let i=0;i<pos.count;i++){
+      const r=find(i);
+      if(!groups.has(r)) groups.set(r,[]);
+      groups.get(r).push(v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld).clone());
+    }
+    return [...groups.values()].filter(p=>p.length>12).map(p=>{
+      const mn=new THREE.Vector3(Infinity,Infinity,Infinity), mx=new THREE.Vector3(-Infinity,-Infinity,-Infinity);
+      for(const q of p){mn.min(q);mx.max(q)}
+      // 火焰底部 + 10%（wick 位置，不是火焰顶端）
+      return new THREE.Vector3((mn.x+mx.x)/2, mn.y + (mx.y-mn.y)*0.10, (mn.z+mx.z)/2);
+    });
+  }
+  let flameCenters = [];
+  const origFlame = cake.getObjectByName('birthday-cake_flames');
+  if(origFlame){ flameCenters = extractFlameCenters(origFlame); origFlame.visible = false; }
+  if(!flameCenters.length) flameCenters = [new THREE.Box3().setFromObject(cake).getMax(new THREE.Vector3())];
+
+  const insertion = flameCenters.reduce((s,p)=>s.add(p), new THREE.Vector3()).multiplyScalar(1/flameCenters.length);
+  scene.add(cake);
+
+  const cakeLight = new THREE.PointLight(0xffa25a, 1.6, 5, 1.8);
+  cakeLight.position.set(insertion.x, insertion.y + .35, insertion.z);
+  scene.add(cakeLight);
+
+  camera.position.set(insertion.x + .2, insertion.y + 1.3, insertion.z + 3.6);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(insertion.x, insertion.y + 0.35, insertion.z);
+  controls.enableDamping=true; controls.dampingFactor=.10; controls.enablePan=false;
+  controls.minDistance=1.5; controls.maxDistance=10;
+  controls.maxPolarAngle=Math.PI*.49; controls.minPolarAngle=.22;
+  controls.update();
+
+  // 统一 y 起点：所有蜡烛从中位数起燃（模型 blob 高度可能不一致）
+  const sortedY = flameCenters.map(c=>c.y).sort((a,b)=>a-b);
+  const medianY = sortedY[Math.floor(sortedY.length/2)];
+
+  const baseCount = Math.max(1, Math.min(6, flameCenters.length));
+  const emitterPositions = [];
+  for(let i=0;i<6;i++){
+    const src = flameCenters[i % baseCount];
+    emitterPositions.push(new THREE.Vector3(src.x, medianY + 0.005, src.z));
+  }
+  const emitterScale = baseCount / 6;
+
+  const simulation = new FireSimulation(renderer, emitterPositions);
+  simulation.fuel.value = flameParams.fuel;
+  simulation.swirl.value = flameParams.swirl;
+  simulation.smoke.value = flameParams.smoke;
+  simulation.radius.value = flameParams.radius;
+  simulation.emitterScale.value = emitterScale;
+  simulation.reset();
+
+  const eye = uniform(camera.position.clone());
+  const right = uniform(new THREE.Vector3());
+  const up = uniform(new THREE.Vector3());
+  const forward = uniform(new THREE.Vector3());
+  const aspect = uniform(innerWidth / innerHeight);
+
+  const materials = simulation.states.map(s => {
+    const m = new THREE.MeshBasicNodeMaterial();
+    m.fragmentNode = volumeFn(uv(), aspect, eye, right, up, forward, s.read, simulation.time);
+    m.transparent = true;
+    m.blending = THREE.NormalBlending;
+    m.depthTest = false;
+    m.depthWrite = false;
+    return m;
+  });
+  const quad = new THREE.QuadMesh(materials[0]);
+  const target = new THREE.RenderTarget(innerWidth, innerHeight, {type:THREE.HalfFloatType, depthBuffer:true});
+  const color = texture(target.texture);
+  const post = new THREE.RenderPipeline(renderer);
+  post.outputNode = color.add(bloom(color, .25, .45, 1.0));
+
+  window.addEventListener('resize', ()=>{
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    aspect.value = camera.aspect;
+    target.setSize(innerWidth, innerHeight);
+  });
+
+  // 逐蜡烛 health（只维护 baseCount 个）
+  const candleHealth = new Float32Array(baseCount).fill(1);
+  const windCenter = new THREE.Vector2(0, 0);
+  const windDir = new THREE.Vector2(0, 0);
+  let currentWindStrength = 0;
+
+  function updateHealth(dt){
+    for(let i=0;i<baseCount;i++){
+      const p = emitterPositions[i];
+      const dx = p.x - windCenter.x, dz = p.z - windCenter.y;
+      const local = currentWindStrength * Math.exp(-(dx*dx + dz*dz) * 4.0);
+      const kill = Math.max(0, local - 0.2) * 3.0;
+      const recover = 0.1;
+      candleHealth[i] = Math.min(1, Math.max(0, candleHealth[i] + (recover - kill) * dt));
+    }
+    // 同步到 6 个槽
+    for(let i=0;i<6;i++) simulation.setHealth(i, candleHealth[i % baseCount]);
+  }
+
+  let stream=null, audioCtx=null, source=null, splitter=null;
+  let leftAnalyser=null, rightAnalyser=null, leftData=null, rightData=null;
+  let smoothVolume=0, smoothStrength=0, soundDirection='center', paused=false;
+
+  class DirectionStabilizer{
+    constructor(w=15,r=6){this.w=w;this.r=r;this.reset()}
+    reset(c='unknown'){this.h=[];this.c=c}
+    push(k,s=true){
+      if(!s||k==='none'){this.reset('none');return this.c}
+      this.h.push(k);
+      while(this.h.length>this.w)this.h.shift();
+      const cnt={left:0,right:0,center:0,unknown:0};
+      for(const x of this.h)cnt[x]++;
+      let best=this.c,bc=cnt[this.c]||0;
+      for(const k of ['left','right','center','unknown'])
+        if(k!==this.c&&cnt[k]>bc){best=k;bc=cnt[k]}
+      if(best!==this.c&&bc>=this.r)this.c=best;
+      return this.c;
+    }
+  }
+  const stab = new DirectionStabilizer();
+
+  function analyzeRMS(a){if(!a?.length)return 0;let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];return Math.sqrt(s/a.length)}
+  function fft(re,im=null,inv=false){
+    const n=re.length,r=Array.from(re,Number),ii=im?Array.from(im,Number):new Array(n).fill(0);
+    let j=0;
+    for(let i=1;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[r[i],r[j]]=[r[j],r[i]];[ii[i],ii[j]]=[ii[j],ii[i]]}}
+    for(let len=2;len<=n;len<<=1){
+      const a=(inv?2:-2)*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a),h=len>>1;
+      for(let i=0;i<n;i+=len){
+        let cr=1,ci=0;
+        for(let k=0;k<h;k++){
+          const er=r[i+k],ei=ii[i+k],or=r[i+k+h],oi=ii[i+k+h];
+          const vr=or*cr-oi*ci,vi=or*ci+oi*cr;
+          r[i+k]=er+vr;ii[i+k]=ei+vi;
+          r[i+k+h]=er-vr;ii[i+k+h]=ei-vi;
+          const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr;
+        }
+      }
+    }
+    if(inv)for(let i=0;i<n;i++){r[i]/=n;ii[i]/=n}
+    return {r,im:ii};
+  }
+  function gccPhat(l,r,maxShift){
+    const n=Math.min(l.length,r.length); if(!n||(n&(n-1)))return null;
+    const lim=Math.max(0,Math.min(maxShift,n-32));
+    const L=Array.from(l.slice(0,n),Number),R=Array.from(r.slice(0,n),Number);
+    const lm=L.reduce((s,x)=>s+x,0)/n,rm=R.reduce((s,x)=>s+x,0)/n;
+    for(let i=0;i<n;i++){L[i]-=lm;R[i]-=rm}
+    const X=fft(L),Y=fft(R),cr=new Array(n),ci=new Array(n);
+    for(let k=0;k<n;k++){
+      let re=X.r[k]*Y.r[k]+X.im[k]*Y.im[k],im=X.r[k]*Y.im[k]-X.im[k]*Y.r[k];
+      const s=1/Math.max(Math.hypot(re,im),1e-12);
+      cr[k]=re*s;ci[k]=im*s;
+    }
+    const corr=fft(cr,ci,true).r;
+    let bs=0,bv=-Infinity;
+    for(let s=-lim;s<=lim;s++){const v=corr[s<0?n+s:s]||0;if(v>bv){bv=v;bs=s}}
+    return {shift:bs};
+  }
+  function readFrame(){
+    if(!leftAnalyser||!rightAnalyser||!leftData||!rightData)return{raw:'center',vol:0,ready:false,l:0,r:0};
+    leftAnalyser.getFloatTimeDomainData(leftData);
+    const lr=analyzeRMS(leftData);
+    const st=stream?.getAudioTracks()[0]?.getSettings?.()||{};
+    const ready=typeof st.channelCount!=='number'||st.channelCount>=2;
+    let rr=0,vol=lr,raw='center';
+    if(ready){
+      rightAnalyser.getFloatTimeDomainData(rightData);
+      rr=analyzeRMS(rightData);
+      vol=Math.sqrt((lr*lr+rr*rr)/2);
+      const sr=audioCtx.sampleRate||48000, ml=clamp(+$('maxLagMs').value||0,0,20), ms=Math.floor(sr*ml/1000);
+      const g=gccPhat(leftData,rightData,ms);
+      const nf=clamp(+$('noiseFloor').value||0,0,1);
+      if(vol<nf) raw='none';
+      else if(g&&g.shift>1) raw='left';
+      else if(g&&g.shift<-1) raw='right';
+      else raw='center';
+    }
+    return {raw,vol,ready,l:lr,r:rr};
+  }
+  async function startMic(){
+    try{
+      $('micStatus').textContent='请求中…';
+      stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:{ideal:2},echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      audioCtx=new AudioContext();
+      await audioCtx.resume();
+      source=audioCtx.createMediaStreamSource(stream);
+      splitter=audioCtx.createChannelSplitter(2);
+      leftAnalyser=audioCtx.createAnalyser();
+      rightAnalyser=audioCtx.createAnalyser();
+      leftAnalyser.fftSize=2048;rightAnalyser.fftSize=2048;
+      leftData=new Float32Array(2048);rightData=new Float32Array(2048);
+      source.connect(splitter);
+      splitter.connect(leftAnalyser,0);
+      splitter.connect(rightAnalyser,1);
+      $('micStatus').textContent=`通道 ${stream.getAudioTracks()[0].getSettings?.().channelCount??'?'} · ${audioCtx.sampleRate}Hz`;
+      $('start').disabled=true;$('stop').disabled=false;
+    }catch(e){$('micStatus').textContent='麦克风失败';showError(e)}
+  }
+  async function stopMic(){
+    if(stream)for(const t of stream.getTracks())t.stop();
+    if(audioCtx)await audioCtx.close().catch(()=>{});
+    stream=null;audioCtx=null;leftAnalyser=null;rightAnalyser=null;leftData=null;rightData=null;
+    $('start').disabled=false;$('stop').disabled=true;$('micStatus').textContent='已停止';
+  }
+
+  $('start').onclick=startMic;
+  $('stop').onclick=()=>stopMic();
+  $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'继续':'暂停'};
+  $('relight').onclick=()=>{
+    candleHealth.fill(1);
+    for(let i=0;i<6;i++) simulation.setHealth(i, candleHealth[i % baseCount]);
+    simulation.reset();
+    paused=false;$('pause').textContent='暂停';
+    allOutTimer=0;wishEl.classList.remove('show');
+  };
+  $('devToggle').onclick=()=>{
+    if(!$('devPanel').classList.contains('hidden')){
+      $('devPanel').classList.add('hidden');$('devBottom').classList.add('hidden');return;
+    }
+    const p=prompt('密码');
+    if(p==='realfire2026'){
+      $('devPanel').classList.remove('hidden');
+      $('devBottom').classList.remove('hidden');
+    }
+  };
+
+  let acc=0,last=performance.now();
+  let allOutTimer=0;
+  const WISH_DELAY=1.2;
+
+  renderer.setAnimationLoop(()=>{
+    const now=performance.now();
+    if(document.hidden){last=now;return}
+    const dt=Math.min((now-last)/1000,.05);last=now;const t=now/1000;
+
+    const frame=readFrame();
+    smoothVolume=lerp(smoothVolume,frame.vol,1-Math.exp(-12*dt));
+    const nf=clamp(+$('noiseFloor').value||0,0,1);
+    const thr=Math.max(nf+.0001,+$('blowThreshold').value||.02);
+    const targetStr=stream?clamp((smoothVolume-nf)/(thr-nf),0,1):0;
+    smoothStrength=lerp(smoothStrength,targetStr,1-Math.exp(-10*dt));
+
+    let dir='center';
+    if(stream&&frame.ready){
+      dir=stab.push(frame.raw,frame.vol>=nf);
+      if(dir==='none'||dir==='unknown')dir='center';
+    }
+    soundDirection=dir;
+
+    const side=dir==='left'?-1:dir==='right'?1:0;
+    const isCenter=dir==='center';
+    windDir.set(-side, isCenter?-1:0).normalize();
+    if(isCenter) windCenter.set(0,0);
+    else windCenter.set(side*0.9, 0);
+    currentWindStrength=smoothStrength*flameParams.gain*1.2;
+
+    let burningCount=0;
+    for(let i=0;i<baseCount;i++) if(candleHealth[i]>0.35) burningCount++;
+    $('candleState').textContent=`${burningCount} / ${baseCount}`;
+    const allOut = burningCount===0;
+    allOutTimer = allOut ? allOutTimer+dt : 0;
+    wishEl.classList.toggle('show', allOutTimer >= WISH_DELAY);
+
+    $('direction').textContent = dir==='left'?'偏左':dir==='right'?'偏右':'中间';
+    $('volume').textContent = smoothVolume.toFixed(4);
+    $('strength').textContent = `${Math.round(smoothStrength*100)}%`;
+    $('meterFill').style.width = `${clamp(smoothVolume/thr,0,1)*100}%`;
+
+    if(!paused){
+      simulation.windCenter.value.copy(windCenter);
+      simulation.windDir.value.copy(windDir);
+      simulation.windStrength.value=currentWindStrength;
+      simulation.fuel.value=flameParams.fuel*(1-0.3*smoothStrength);
+      simulation.swirl.value=flameParams.swirl+smoothStrength*1.4*flameParams.gain+Math.sin(t*.7)*.08;
+      simulation.smoke.value=flameParams.smoke+smoothStrength*.07*flameParams.gain;
+      updateHealth(dt);
+      acc=Math.min(acc+dt,DT*2);
+      while(acc>=DT){simulation.step();acc-=DT}
+    }
+
+    camera.updateMatrixWorld();
+    eye.value.copy(camera.position);
+    right.value.setFromMatrixColumn(camera.matrixWorld,0);
+    up.value.setFromMatrixColumn(camera.matrixWorld,1);
+    forward.value.setFromMatrixColumn(camera.matrixWorld,2).negate();
+    controls.update();
+    renderer.autoClear=true;
+    renderer.setRenderTarget(target);
+    renderer.render(scene,camera);
+    quad.material=materials[simulation.front];
+    renderer.autoClear=false;
+    quad.render(renderer);
+    renderer.autoClear=true;
+    renderer.setRenderTarget(null);
+    post.render();
+  });
+
+  window.fire={simulation,renderer,camera,controls,scene,cake,insertion,flameCenters,flameParams};
+}
+init().catch(showError);
+</script>
+</body>
+</html>
